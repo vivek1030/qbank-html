@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Quiz Dashboard</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Alpine.js CDN -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    [x-cloak] { display: none !important; }
+    .option-enter { opacity: 0; transform: translateY(6px); }
+    .option-enter-active { transition: all 0.2s ease; }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-slate-50 via-white to-indigo-50/30 min-h-screen py-6 sm:py-10 px-4 text-slate-800 antialiased">
+
+  <div 
+    x-data="quizApp()" 
+    x-init="loadQuestions()" 
+    x-cloak
+    class="max-w-6xl mx-auto"
+  >
+    <!-- Header Bar -->
+    <header class="bg-white/80 backdrop-blur-xl rounded-2xl shadow-sm border border-slate-200/60 p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-bold text-slate-900 tracking-tight">Knowledge Assessment</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Filter by category or jump directly to any question</p>
+      </div>
+
+      <!-- Live Stats & Reset -->
+      <template x-if="!loading && !error && allQuestions.length > 0">
+        <div class="flex items-center gap-3 flex-wrap">
+          <div class="flex items-center gap-2 bg-slate-50/80 border border-slate-200/80 px-4 py-2 rounded-xl text-sm">
+            <span class="text-slate-500">Answered</span>
+            <strong class="text-slate-900 tabular-nums" x-text="answeredCount"></strong>
+            <span class="text-slate-400">/</span>
+            <span class="text-slate-500 tabular-nums" x-text="filteredQuestions.length"></span>
+          </div>
+          <div class="flex items-center gap-2 bg-gradient-to-r from-indigo-50 to-indigo-100/50 border border-indigo-200/70 px-4 py-2 rounded-xl text-sm">
+            <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <span class="text-indigo-700 font-medium">Score</span>
+            <strong class="text-indigo-700 tabular-nums" x-text="score"></strong>
+          </div>
+          <button 
+            type="button"
+            @click="resetProgress()"
+            class="text-sm text-slate-400 hover:text-rose-600 font-medium px-3 py-2 rounded-lg hover:bg-rose-50 transition-all duration-200 cursor-pointer flex items-center gap-1.5"
+            title="Reset all answers"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Reset
+          </button>
+        </div>
+      </template>
+    </header>
+
+    <!-- Loading State -->
+    <template x-if="loading">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-16 text-center">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-500 mb-4 animate-pulse">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        </div>
+        <p class="text-slate-500 text-sm">Loading questions from <code class="bg-slate-100 px-2 py-0.5 rounded text-xs font-mono">data.json</code>...</p>
+      </div>
+    </template>
+
+    <!-- Error State -->
+    <template x-if="error">
+      <div class="bg-red-50/80 border border-red-200/70 text-red-700 p-6 rounded-2xl text-sm">
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-xl bg-red-100 flex items-center justify-center shrink-0 mt-0.5">
+            <svg class="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </div>
+          <div>
+            <p class="font-semibold text-base">Error loading data.json</p>
+            <p x-text="error" class="mt-1 text-red-600"></p>
+            <p class="mt-3 text-xs text-red-500/80 bg-red-100/50 px-3 py-2 rounded-lg">
+              Make sure you are running a local web server (e.g., VS Code Live Server, <code>python -m http.server</code>, or <code>npx serve</code>).
+            </p>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- Main Content -->
+    <template x-if="!loading && !error && allQuestions.length > 0">
+      <div>
+        <!-- Category Filter Tabs -->
+        <div class="mb-6 flex items-center gap-2 overflow-x-auto pb-2 scrollbar-thin">
+          <button
+            type="button"
+            @click="selectCategory('ALL')"
+            class="px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all duration-200 border cursor-pointer flex items-center gap-2"
+            :class="selectedCategory === 'ALL' 
+              ? 'bg-slate-900 text-white border-slate-900 shadow-md shadow-slate-900/10' 
+              : 'bg-white/70 text-slate-600 border-slate-200/80 hover:bg-white hover:border-slate-300'"
+          >
+            <span>All Categories</span>
+            <span 
+              class="text-xs px-2 py-0.5 rounded-full font-semibold"
+              :class="selectedCategory === 'ALL' ? 'bg-slate-700 text-slate-200' : 'bg-slate-100 text-slate-500'"
+              x-text="allQuestions.length"
+            ></span>
+          </button>
+
+          <template x-for="cat in categories" :key="cat.name">
+            <button
+              type="button"
+              @click="selectCategory(cat.name)"
+              class="px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all duration-200 border cursor-pointer flex items-center gap-2"
+              :class="selectedCategory === cat.name 
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20' 
+                : 'bg-white/70 text-slate-600 border-slate-200/80 hover:bg-white hover:border-slate-300'"
+            >
+              <span x-text="cat.name"></span>
+              <span 
+                class="text-xs px-2 py-0.5 rounded-full font-semibold"
+                :class="selectedCategory === cat.name ? 'bg-indigo-500 text-white' : 'bg-slate-100 text-slate-500'"
+                x-text="cat.count"
+              ></span>
+            </button>
+          </template>
+        </div>
+
+        <!-- Summary View -->
+        <template x-if="showSummary">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/60 p-6 md:p-10">
+            <div class="text-center max-w-md mx-auto mb-10">
+              <div class="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-gradient-to-br from-indigo-500 to-indigo-600 text-white text-2xl font-bold mb-5 shadow-lg shadow-indigo-500/25">
+                <span x-text="Math.round((score / filteredQuestions.length) * 100) + '%'"></span>
+              </div>
+              <h2 class="text-2xl font-bold text-slate-900 tracking-tight">Assessment Summary</h2>
+              <p class="text-slate-500 mt-2">
+                You answered <strong class="text-indigo-600" x-text="score"></strong> out of <strong class="text-slate-800" x-text="filteredQuestions.length"></strong> questions correctly.
+              </p>
+            </div>
+
+            <!-- Category-wise Breakdown -->
+            <div class="max-w-2xl mx-auto mb-10">
+              <h3 class="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-4">Category Breakdown</h3>
+              <div class="space-y-3">
+                <template x-for="stat in categoryStats" :key="stat.name">
+                  <div class="p-4 rounded-xl border border-slate-200/60 bg-slate-50/50 hover:bg-slate-50 transition-colors">
+                    <div class="flex justify-between items-center text-sm mb-2.5">
+                      <span class="font-semibold text-slate-800" x-text="stat.name"></span>
+                      <span class="font-medium text-slate-500 tabular-nums">
+                        <strong class="text-indigo-600" x-text="stat.correct"></strong> / <span x-text="stat.total"></span>
+                      </span>
+                    </div>
+                    <div class="w-full bg-slate-200/80 h-2 rounded-full overflow-hidden">
+                      <div 
+                        class="bg-gradient-to-r from-indigo-500 to-indigo-600 h-2 rounded-full transition-all duration-700 ease-out"
+                        :style="`width: ${(stat.correct / stat.total) * 100}%`"
+                      ></div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+
+            <div class="flex justify-center gap-3">
+              <button
+                type="button"
+                @click="showSummary = false"
+                class="px-5 py-2.5 rounded-xl border border-slate-300/80 text-slate-700 font-medium hover:bg-slate-50 transition-all duration-200 cursor-pointer text-sm"
+              >
+                Review Questions
+              </button>
+              <button
+                type="button"
+                @click="resetProgress()"
+                class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 text-white font-medium hover:from-indigo-700 hover:to-indigo-800 transition-all duration-200 cursor-pointer text-sm shadow-md shadow-indigo-600/20"
+              >
+                Retake Quiz
+              </button>
+            </div>
+          </div>
+        </template>
+
+        <!-- Active Question Workspace (2-Column Layout) -->
+        <template x-if="!showSummary && filteredQuestions.length > 0">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- Left Column: Question Card (8 cols) -->
+            <div class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200/60 p-6 md:p-8">
+              <!-- Question Meta Header -->
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+                <span 
+                  class="inline-flex items-center gap-1.5 bg-indigo-50/80 text-indigo-700 text-xs font-semibold px-3 py-1.5 rounded-full border border-indigo-100"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+                  <span x-text="currentQuestion.category || 'General'"></span>
+                </span>
+                <span class="text-xs font-medium text-slate-400 tabular-nums">
+                  Question <span x-text="currentIndex + 1"></span> of <span x-text="filteredQuestions.length"></span>
+                  <template x-if="currentQuestion.question_number">
+                    <span class="text-slate-300"> · #<span x-text="currentQuestion.question_number"></span></span>
+                  </template>
+                </span>
+              </div>
+
+              <!-- Question Prompt -->
+              <h2 
+                class="text-lg md:text-xl font-semibold text-slate-900 mb-7 leading-relaxed tracking-tight" 
+                x-text="currentQuestion.question"
+              ></h2>
+
+              <!-- Options -->
+              <div class="space-y-3">
+                <template x-for="[key, text] in Object.entries(currentQuestion.options || {})" :key="key">
+                  <button
+                    type="button"
+                    @click="selectOption(key)"
+                    :disabled="isCurrentAnswered"
+                    class="w-full text-left px-4 py-3.5 rounded-xl border transition-all duration-200 flex items-start justify-between gap-3 group"
+                    :class="getOptionClasses(key)"
+                  >
+                    <div class="flex items-start gap-3">
+                      <span 
+                        class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs font-bold shrink-0 border transition-all duration-200"
+                        :class="getBadgeClasses(key)"
+                        x-text="key"
+                      ></span>
+                      <span x-text="text" class="font-medium pt-0.5 leading-snug text-sm"></span>
+                    </div>
+
+                    <!-- Check / Cross Icons -->
+                    <span x-show="isCurrentAnswered && key === currentQuestion.answer" class="text-emerald-600 font-bold pt-0.5 shrink-0">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                    </span>
+                    <span x-show="isCurrentAnswered && currentUserAnswer === key && key !== currentQuestion.answer" class="text-rose-500 font-bold pt-0.5 shrink-0">
+                      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </span>
+                  </button>
+                </template>
+              </div>
+
+              <!-- Explanation Box -->
+              <div 
+                x-show="isCurrentAnswered && currentQuestion.explanation" 
+                x-transition:enter="transition ease-out duration-300"
+                x-transition:enter-start="opacity-0 translate-y-2"
+                x-transition:enter-end="opacity-100 translate-y-0"
+                class="mt-6 p-4 rounded-xl bg-slate-50/80 border border-slate-200/60 text-sm"
+              >
+                <div class="flex items-center gap-2 font-semibold text-slate-800 mb-1.5">
+                  <span 
+                    class="w-2 h-2 rounded-full shrink-0"
+                    :class="currentUserAnswer === currentQuestion.answer ? 'bg-emerald-500' : 'bg-amber-400'"
+                  ></span>
+                  <span>Explanation</span>
+                </div>
+                <p x-text="currentQuestion.explanation" class="leading-relaxed text-slate-600 pl-4"></p>
+              </div>
+
+              <!-- Bottom Navigation Controls -->
+              <div class="mt-8 pt-5 border-t border-slate-100/80 flex items-center justify-between gap-4">
+                <button
+                  type="button"
+                  @click="prevQuestion()"
+                  :disabled="currentIndex === 0"
+                  class="px-4 py-2.5 rounded-xl border border-slate-200/80 text-sm font-medium transition-all duration-200 flex items-center gap-1.5"
+                  :class="currentIndex === 0 ? 'opacity-30 cursor-not-allowed text-slate-400 border-slate-100' : 'text-slate-700 hover:bg-slate-50 hover:border-slate-300 cursor-pointer'"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                  <span>Previous</span>
+                </button>
+
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    @click="showSummary = true"
+                    class="px-4 py-2.5 rounded-xl border border-slate-200/80 text-slate-600 hover:bg-slate-50 hover:border-slate-300 text-sm font-medium transition-all duration-200 cursor-pointer"
+                  >
+                    Summary
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="nextQuestion()"
+                    class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white text-sm font-medium transition-all duration-200 cursor-pointer shadow-sm shadow-indigo-600/20 flex items-center gap-1.5"
+                  >
+                    <span x-text="currentIndex < filteredQuestions.length - 1 ? 'Next' : 'Finish'"></span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column: Question Jump Navigator (4 cols) -->
+            <aside class="lg:col-span-4 bg-white rounded-2xl shadow-sm border border-slate-200/60 p-5">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-sm font-bold text-slate-900">Question Navigator</h3>
+                <span class="text-xs text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full font-medium" x-text="`${filteredQuestions.length}`"></span>
+              </div>
+
+              <!-- Jump Input -->
+              <div class="mb-4 flex gap-2">
+                <input 
+                  type="number" 
+                  min="1" 
+                  :max="filteredQuestions.length"
+                  x-model.number="jumpInput"
+                  @keydown.enter="jumpToPage()"
+                  placeholder="Go to #..."
+                  class="w-full px-3 py-2 text-sm border border-slate-200/80 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 transition-all bg-slate-50/50 focus:bg-white"
+                />
+                <button 
+                  type="button"
+                  @click="jumpToPage()"
+                  class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-xl transition-all duration-200 cursor-pointer"
+                >
+                  Go
+                </button>
+              </div>
+
+              <!-- Numbered Grid -->
+              <div class="grid grid-cols-5 sm:grid-cols-8 lg:grid-cols-5 gap-1.5 max-h-72 overflow-y-auto pr-1">
+                <template x-for="(q, idx) in filteredQuestions" :key="getQuestionKey(q, idx)">
+                  <button
+                    type="button"
+                    @click="goToQuestion(idx)"
+                    class="h-9 rounded-lg text-xs font-bold border transition-all duration-150 flex items-center justify-center cursor-pointer tabular-nums"
+                    :class="getNavButtonClasses(q, idx)"
+                    x-text="q.question_number || (idx + 1)"
+                    :title="q.category"
+                  ></button>
+                </template>
+              </div>
+
+              <!-- Legend -->
+              <div class="mt-5 pt-4 border-t border-slate-100/80 grid grid-cols-2 gap-2.5 text-xs text-slate-500">
+                <div class="flex items-center gap-2">
+                  <span class="w-3 h-3 rounded-md bg-indigo-600 inline-block shadow-sm"></span>
+                  <span>Current</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-3 h-3 rounded-md bg-emerald-50 border border-emerald-400 inline-block"></span>
+                  <span>Correct</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-3 h-3 rounded-md bg-rose-50 border border-rose-400 inline-block"></span>
+                  <span>Incorrect</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-3 h-3 rounded-md bg-slate-50 border border-slate-200 inline-block"></span>
+                  <span>Unanswered</span>
+                </div>
+              </div>
+            </aside>
+
+          </div>
+        </template>
+      </div>
+    </template>
+  </div>
+
+  <script>
+    function quizApp() {
+      return {
+        allQuestions: [],
+        selectedCategory: 'ALL',
+        currentIndex: 0,
+        userAnswers: {},
+        jumpInput: '',
+        showSummary: false,
+        loading: true,
+        error: null,
+
+        getQuestionKey(q, fallbackIndex = 0) {
+          return q.question_number !== undefined ? `q_${q.question_number}` : `idx_${fallbackIndex}`;
+        },
+
+        get categories() {
+          const map = {};
+          this.allQuestions.forEach(q => {
+            const cat = q.category || 'Uncategorized';
+            map[cat] = (map[cat] || 0) + 1;
+          });
+          return Object.entries(map).map(([name, count]) => ({ name, count }));
+        },
+
+        get filteredQuestions() {
+          if (this.selectedCategory === 'ALL') return this.allQuestions;
+          return this.allQuestions.filter(q => (q.category || 'Uncategorized') === this.selectedCategory);
+        },
+
+        get currentQuestion() {
+          return this.filteredQuestions[this.currentIndex] || {};
+        },
+
+        get currentKey() {
+          return this.getQuestionKey(this.currentQuestion, this.currentIndex);
+        },
+
+        get currentUserAnswer() {
+          return this.userAnswers[this.currentKey] || null;
+        },
+
+        get isCurrentAnswered() {
+          return Boolean(this.currentUserAnswer);
+        },
+
+        get answeredCount() {
+          return this.filteredQuestions.filter((q, idx) => {
+            const key = this.getQuestionKey(q, idx);
+            return Boolean(this.userAnswers[key]);
+          }).length;
+        },
+
+        get score() {
+          return this.filteredQuestions.reduce((total, q, idx) => {
+            const key = this.getQuestionKey(q, idx);
+            return total + (this.userAnswers[key] === q.answer ? 1 : 0);
+          }, 0);
+        },
+
+        get categoryStats() {
+          const stats = {};
+          this.filteredQuestions.forEach((q, idx) => {
+            const cat = q.category || 'Uncategorized';
+            if (!stats[cat]) stats[cat] = { name: cat, total: 0, correct: 0 };
+            stats[cat].total++;
+            const key = this.getQuestionKey(q, idx);
+            if (this.userAnswers[key] === q.answer) stats[cat].correct++;
+          });
+          return Object.values(stats);
+        },
+
+        async loadQuestions() {
+          try {
+            const response = await fetch('./data.json');
+            if (!response.ok) throw new Error(`HTTP status ${response.status}`);
+            const data = await response.json();
+            this.allQuestions = Array.isArray(data) ? data : [data];
+          } catch (err) {
+            this.error = err.message;
+          } finally {
+            this.loading = false;
+          }
+        },
+
+        selectCategory(categoryName) {
+          this.selectedCategory = categoryName;
+          this.currentIndex = 0;
+          this.showSummary = false;
+        },
+
+        selectOption(optionKey) {
+          if (this.isCurrentAnswered) return;
+          this.userAnswers[this.currentKey] = optionKey;
+        },
+
+        goToQuestion(index) {
+          if (index >= 0 && index < this.filteredQuestions.length) {
+            this.currentIndex = index;
+            this.showSummary = false;
+          }
+        },
+
+        jumpToPage() {
+          const target = parseInt(this.jumpInput, 10);
+          if (!target) return;
+          const byNumberIdx = this.filteredQuestions.findIndex(q => q.question_number === target);
+          if (byNumberIdx !== -1) this.goToQuestion(byNumberIdx);
+          else if (target >= 1 && target <= this.filteredQuestions.length) this.goToQuestion(target - 1);
+          this.jumpInput = '';
+        },
+
+        prevQuestion() {
+          if (this.currentIndex > 0) this.currentIndex--;
+        },
+
+        nextQuestion() {
+          if (this.currentIndex < this.filteredQuestions.length - 1) this.currentIndex++;
+          else this.showSummary = true;
+        },
+
+        resetProgress() {
+          this.userAnswers = {};
+          this.currentIndex = 0;
+          this.showSummary = false;
+        },
+
+        getOptionClasses(key) {
+          if (!this.isCurrentAnswered) {
+            return 'border-slate-200/80 hover:border-indigo-300 hover:bg-indigo-50/40 cursor-pointer bg-white';
+          }
+          if (key === this.currentQuestion.answer) {
+            return 'border-emerald-400 bg-emerald-50/80 text-emerald-900 shadow-sm shadow-emerald-500/10';
+          }
+          if (this.currentUserAnswer === key) {
+            return 'border-rose-400 bg-rose-50/80 text-rose-900 shadow-sm shadow-rose-500/10';
+          }
+          return 'border-slate-200/60 bg-slate-50/30 opacity-50';
+        },
+
+        getBadgeClasses(key) {
+          if (!this.isCurrentAnswered) {
+            return 'border-slate-200 text-slate-500 bg-slate-50/80 group-hover:border-indigo-300 group-hover:text-indigo-600 group-hover:bg-indigo-50/50';
+          }
+          if (key === this.currentQuestion.answer) {
+            return 'border-emerald-500 bg-emerald-500 text-white';
+          }
+          if (this.currentUserAnswer === key) {
+            return 'border-rose-400 bg-rose-400 text-white';
+          }
+          return 'border-slate-200 text-slate-400 bg-white';
+        },
+
+        getNavButtonClasses(q, idx) {
+          const key = this.getQuestionKey(q, idx);
+          const ans = this.userAnswers[key];
+          const isCurrent = idx === this.currentIndex;
+
+          if (isCurrent) {
+            return 'bg-indigo-600 text-white border-indigo-600 ring-2 ring-indigo-200 shadow-sm scale-105';
+          }
+          if (ans) {
+            return ans === q.answer
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 hover:border-emerald-300'
+              : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 hover:border-rose-300';
+          }
+          return 'bg-slate-50/80 text-slate-500 border-slate-200/60 hover:bg-slate-100 hover:border-slate-300';
+        }
+      };
+    }
+  </script>
+</body>
+</html>
